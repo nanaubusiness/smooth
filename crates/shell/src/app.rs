@@ -62,6 +62,8 @@ pub enum Tick {
     Hop,
     Switcher,
     Files,
+    /// Apps came or went, and nothing more has happened since.
+    Apps,
     Towns,
     Rescan,
     Weather,
@@ -298,6 +300,7 @@ impl App {
         // Everything else arrives while the bar is already there.
         wins::watch(a.link.post(Msg::Windows));
         os::privacy::watch(a.link.post(Msg::InUse));
+        os::apps::watch(host, win::APPS);
         a.refresh_apps();
         a.wallpaper();
         a.power();
@@ -565,6 +568,11 @@ impl App {
                     jobs::files(&self.link, q);
                 }
             }
+            Tick::Apps => {
+                // Start may have looked in the meantime, but perhaps too early.
+                self.apps_at = None;
+                self.refresh_apps();
+            }
             Tick::Towns => {
                 let q = self.st.draft(Field::Town).trim().to_string();
                 if q.chars().count() >= 2 {
@@ -695,6 +703,14 @@ impl App {
                 }
                 self.reserve();
                 self.after(Tick::Cover, 1500);
+                // Nor whom to tell about apps. What happened in between, nobody heard of.
+                os::apps::watch(self.host, win::APPS);
+                self.apps_at = None;
+            }
+            Ev::Apps => {
+                // The list of Windows follows a little later, and an installer changes many things in a row.
+                self.apps_at = None;
+                self.later(Tick::Apps, 3000);
             }
             Ev::Ending => {
                 self.screen_time();
@@ -886,7 +902,7 @@ impl App {
                 self.dirty |= topic::ICONS;
             }
             Msg::Apps(v) => {
-                st.apps = v;
+                crate::search::apps_changed(st, v);
                 self.mend_pins();
                 self.windows();
                 self.dirty |= topic::APPS | topic::SEARCH;

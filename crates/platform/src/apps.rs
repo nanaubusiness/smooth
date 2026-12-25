@@ -3,6 +3,7 @@ use crate::image::{self, Pixels};
 use crate::util::{reg_bytes, reg_keys, reg_text, reg_u32, take};
 use smooth_core::removal::{self, Entries, Entry, Remove};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU32, Ordering::SeqCst};
 use windows::core::*;
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::DeleteObject;
@@ -99,6 +100,33 @@ pub fn installed() -> Vec<App> {
         };
     }
     v
+}
+/// Ask to be told, through `message`, when an app comes or goes, whoever installs or removes it. Explorer passes
+/// the news on, so after it was started again it has to be asked again.
+pub fn watch(h: isize, message: u32) {
+    static ASKED: AtomicU32 = AtomicU32::new(0);
+    crate::taskbar::ask(move || unsafe {
+        let _ = SHChangeNotifyDeregister(ASKED.load(SeqCst));
+        // Older builds of Windows say little about the list itself, but all of them about the shortcuts it is made of.
+        let folders = [FOLDERID_AppsFolder, FOLDERID_Programs, FOLDERID_CommonPrograms];
+        let all: Vec<_> = folders.iter().filter_map(|f| Some(SHChangeNotifyEntry { pidl: SHGetKnownFolderIDList(f, 0, None).ok()?, fRecursive: true.into() })).collect();
+        // Not SHCNE_UPDATEITEM: Windows itself touches shortcuts when somebody only reads them.
+        let what = SHCNE_CREATE | SHCNE_DELETE | SHCNE_RENAMEITEM | SHCNE_MKDIR | SHCNE_RMDIR | SHCNE_RENAMEFOLDER | SHCNE_UPDATEDIR;
+        let how = SHCNRF_SOURCE(SHCNRF_ShellLevel.0 | SHCNRF_InterruptLevel.0 | SHCNRF_RecursiveInterrupt.0 | SHCNRF_NewDelivery.0);
+        ASKED.store(SHChangeNotifyRegister(crate::util::hwnd(h), how, what.0 as i32, message, all.len() as i32, all.as_ptr()), SeqCst);
+        for f in all {
+            CoTaskMemFree(Some(f.pidl as _));
+        }
+    });
+}
+/// Such a message comes with a block of shared memory. What it says does not matter, but somebody has to free it.
+pub fn told(w: WPARAM, l: LPARAM) {
+    unsafe {
+        let news = SHChangeNotification_Lock(HANDLE(w.0 as _), l.0 as u32, None, None);
+        if !news.is_invalid() {
+            let _ = SHChangeNotification_Unlock(news);
+        }
+    }
 }
 fn removable(full: String) -> Remove {
     // Windows says no to these, although they come from the Store.
