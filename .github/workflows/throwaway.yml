@@ -1,0 +1,40 @@
+name: throwaway
+on:
+  push:
+    branches: ["throwaway/**"]
+permissions:
+  contents: read
+jobs:
+  observe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup update stable --no-self-update && rustup default stable
+      - name: A harmless package without a signature
+        shell: pwsh
+        run: |
+          reg add HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock /t REG_DWORD /f /v AllowDevelopmentWithoutDevLicense /d 1
+          $d = "$env:RUNNER_TEMP\zpkg"; mkdir $d
+          Copy-Item C:\Windows\System32\hostname.exe "$d\z.exe"
+          Add-Type -AssemblyName System.Drawing
+          $b = New-Object System.Drawing.Bitmap 150,150; $b.Save("$d\logo.png")
+          @'
+          <?xml version="1.0" encoding="utf-8"?>
+          <Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10" xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10" xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities" IgnorableNamespaces="uap rescap">
+            <Identity Name="Ztest.Package" Publisher="CN=Ztest" Version="1.0.0.0" ProcessorArchitecture="x64"/>
+            <Properties><DisplayName>Ztest package</DisplayName><PublisherDisplayName>Ztest</PublisherDisplayName><Logo>logo.png</Logo></Properties>
+            <Dependencies><TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.26100.0"/></Dependencies>
+            <Resources><Resource Language="en-us"/></Resources>
+            <Applications><Application Id="App" Executable="z.exe" EntryPoint="Windows.FullTrustApplication">
+              <uap:VisualElements DisplayName="Ztest package" Description="z" BackgroundColor="transparent" Square150x150Logo="logo.png" Square44x44Logo="logo.png"/>
+            </Application></Applications>
+            <Capabilities><rescap:Capability Name="runFullTrust"/></Capabilities>
+          </Package>
+          '@ | Set-Content -Encoding utf8 "$d\AppxManifest.xml"
+          "ZPKG=$d\AppxManifest.xml" >> $env:GITHUB_ENV
+      - run: cargo run --locked -p smooth-platform --example observe
