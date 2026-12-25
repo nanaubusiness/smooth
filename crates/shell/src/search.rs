@@ -87,6 +87,10 @@ pub fn pins_changed(st: &mut State) {
         h.more = more.unwrap_or(std::mem::take(&mut h.more));
     }
 }
+/// The apps were read again, perhaps with the results still on the screen.
+pub fn apps_changed(st: &mut State, apps: Vec<smooth_platform::apps::App>) {
+    st.apps = apps;
+}
 pub fn file_hit(f: &smooth_platform::files::Hit) -> Hit {
     let dir = std::path::Path::new(&f.path).parent().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
     let mut h = hit(&f.name, &dir, IconRef::File(f.path.clone()), if f.folder { tr("Folder") } else { tr("File") }, Act::Url(f.path.clone()), 60);
@@ -201,6 +205,23 @@ mod tests {
         pins_changed(&mut st);
         assert!(can(&st, false) && !can(&st, true));
         assert!(st.results.iter().filter(|h| !matches!(h.act, Act::Launch(_))).all(|h| h.more.is_empty()));
+    }
+    #[test]
+    fn an_app_that_is_gone_leaves_the_results() {
+        let mut st = state();
+        st.results = results(&st, "not");
+        let titles = |st: &State| st.results.iter().map(|h| h.title.clone()).collect::<Vec<_>>();
+        let all = titles(&st);
+        assert_eq!(all[..2], ["Notion", "Notepad"]);
+        // What is selected stays selected, although it moves up.
+        st.selected = 1;
+        let left: Vec<_> = st.apps.iter().filter(|a| a.name != "Notion").cloned().collect();
+        apps_changed(&mut st, left);
+        assert_eq!((titles(&st), st.selected), (all[1..].to_vec(), 0));
+        // The rest is not about apps, and there is always something to select.
+        st.selected = st.results.len() - 1;
+        apps_changed(&mut st, vec![]);
+        assert_eq!((titles(&st), st.selected), (all[2..].to_vec(), all.len() - 3));
     }
     #[test]
     fn an_app_can_be_found_and_removed() {

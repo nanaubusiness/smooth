@@ -1,0 +1,13 @@
+name: throwaway-test
+on:
+  push:
+    branches: ["throwaway/test-first"]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup update stable --no-self-update; rustup default stable
+      - run: cargo test --locked -p smooth-shell gone
