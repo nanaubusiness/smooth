@@ -44,6 +44,8 @@ pub enum Ev {
     Visible(bool),
     Power,
     Explorer,
+    /// An app was installed or removed, by whomever.
+    Apps,
     /// The session ends; keep what must be kept.
     Ending,
     /// Another instance was started with this request.
@@ -73,6 +75,8 @@ thread_local! {
 pub const WAKE: u32 = WM_APP + 1;
 /// Callback of the reserved strips.
 pub const STRIP: u32 = WM_APP + 2;
+/// News about the apps on this computer.
+pub const APPS: u32 = WM_APP + 3;
 
 pub fn push(e: Ev) {
     QUEUE.with_borrow_mut(|q| {
@@ -206,6 +210,10 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
             }
             // ABN_FULLSCREENAPP and friends: look at the windows again.
             STRIP => push(Ev::Shell(4, 0)),
+            APPS => {
+                smooth_platform::apps::told(w, l);
+                push(Ev::Apps);
+            }
             _ if m == shell && shell != 0 => push(Ev::Shell(w.0 as u32, l.0)),
             _ if m == explorer && explorer != 0 => push(Ev::Explorer),
             _ if m == call && call != 0 => push(Ev::Call(if w.0 == Call::Quit as usize { Call::Quit } else { Call::Show })),

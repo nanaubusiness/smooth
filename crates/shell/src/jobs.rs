@@ -206,8 +206,10 @@ pub fn stats(link: &Link) -> Sender<Option<bool>> {
     tx
 }
 
+static READING: AtomicU64 = AtomicU64::new(0);
 pub fn apps(link: &Link) {
     let link = link.clone();
+    let turn = READING.fetch_add(1, SeqCst) + 1;
     thread("apps", move || {
         link.send(Msg::Pins(os::apps::taskbar_pins()));
         let mut v = os::apps::installed();
@@ -218,7 +220,10 @@ pub fn apps(link: &Link) {
             }
         }
         v.sort_by_key(|a| a.name.chars().flat_map(|c| smooth_core::search::fold(c).to_lowercase()).collect::<String>());
-        link.send(Msg::Apps(v));
+        // Somebody began later and knows better.
+        if READING.load(SeqCst) == turn {
+            link.send(Msg::Apps(v));
+        }
     });
 }
 /// Remove an app, and tell when it is gone. An uninstaller asks questions and starts others to do the
