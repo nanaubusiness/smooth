@@ -213,6 +213,15 @@ Windows gives other programs the words of a notification but not its picture. Th
 `wpndatabase.db`; it is opened read-only, with the SQLite that comes with Windows, and only when there is a new notification. If that ever stops working, the icon of the app
 is shown instead.
 
+## The list of apps
+
+Reading the list takes a moment, so it is kept. The shell tells `apps::watch` when an app comes or goes, whoever installs or removes it, and it is read again
+once there has been no news for three seconds. That is how far the list of Windows lags behind the shortcuts it is made of. Explorer passes the news
+on and forgets who listens when it ends, so its successor is asked again. Nobody tells about a game of Steam without a shortcut; for those, Start has
+a look when it opens, at most every ten minutes.
+
+If somebody else removed an app, its pins stay in the settings: an update may take the shortcut away for a moment, and the pin would be lost.
+
 ## Uninstalling
 
 Windows has a list of apps and a list of uninstallers, and nothing that ties one to the other. `core/removal.rs` does, by the name without its
