@@ -9,12 +9,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, windows-2022]
+        os: [windows-latest, windows-2022, windows-11-arm]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
-      - run: rustup update stable --no-self-update && rustup default stable
+      - run: |
+          if (-not (Get-Command rustup -ErrorAction SilentlyContinue)) { Invoke-WebRequest https://win.rustup.rs/aarch64 -OutFile rustup-init.exe; ./rustup-init.exe -y --profile minimal; "$env:USERPROFILE\.cargo\bin" >> $env:GITHUB_PATH }
+        shell: pwsh
+      - run: rustup update stable --no-self-update; rustup default stable
       - name: A harmless package without a signature
         shell: pwsh
         run: |
@@ -26,7 +29,7 @@ jobs:
           @'
           <?xml version="1.0" encoding="utf-8"?>
           <Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10" xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10" xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities" IgnorableNamespaces="uap rescap">
-            <Identity Name="Ztest.Package" Publisher="CN=Ztest" Version="1.0.0.0" ProcessorArchitecture="x64"/>
+            <Identity Name="Ztest.Package" Publisher="CN=Ztest" Version="1.0.0.0" ProcessorArchitecture="neutral"/>
             <Properties><DisplayName>Ztest package</DisplayName><PublisherDisplayName>Ztest</PublisherDisplayName><Logo>logo.png</Logo></Properties>
             <Dependencies><TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.26100.0"/></Dependencies>
             <Resources><Resource Language="en-us"/></Resources>
